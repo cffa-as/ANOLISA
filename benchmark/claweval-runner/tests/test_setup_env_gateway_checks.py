@@ -184,3 +184,32 @@ def test_docker_ls_failure_is_reported_and_fails_fix_env(tmp_path, monkeypatch, 
     output = capsys.readouterr().out
     assert "issue(s) remain after cleanup" in output
     assert "docker container ls failed (status 1)" in output
+
+
+def test_verify_installation_rejects_stopped_gateway_and_docker_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup_env = _load_script(
+        "setup_env_verify_status",
+        Path(__file__).resolve().parents[1] / "scripts" / "setup_env.py",
+    )
+
+    def fake_run(cmd, check=False, env=None):
+        if cmd[:3] == ["openclaw", "gateway", "status"]:
+            return SimpleNamespace(returncode=1, stdout="Service: stopped (not running)\n", stderr="")
+        if cmd[:2] == ["docker", "info"]:
+            return SimpleNamespace(returncode=1, stdout="", stderr="Cannot connect to the Docker daemon\n")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with (
+        patch.object(setup_env, "run", side_effect=fake_run),
+        patch.object(setup_env, "REPO_ROOT", tmp_path),
+        pytest.raises(SystemExit) as exc,
+    ):
+        setup_env.verify_installation(tmp_path / "openclaw.json")
+
+    assert exc.value.code == 1
+    out = capsys.readouterr().out
+    assert "openclaw gateway not running" in out
+    assert "openclaw gateway running" not in out
+    assert "Docker daemon is not running" in out

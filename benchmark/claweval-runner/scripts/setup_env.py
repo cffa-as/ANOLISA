@@ -1114,7 +1114,8 @@ def verify_installation(config_path: str | Path | None = None):
     # Check openclaw gateway
     try:
         result = run(["openclaw", "gateway", "status"], check=False, env=_gateway_env(resolved_config))
-        if "running" in result.stdout.lower():
+        combined = (result.stdout + "\n" + result.stderr).lower()
+        if ("runtime: running" in combined) or ("runtime running" in combined):
             log("  ✅ openclaw gateway running")
         else:
             log("  ⚠️  openclaw gateway not running (start with: openclaw gateway start)")
@@ -1126,6 +1127,8 @@ def verify_installation(config_path: str | Path | None = None):
         result = run(["docker", "info"], check=False)
         if result.returncode == 0:
             log("  ✅ Docker running")
+        else:
+            errors.append("Docker daemon is not running (run `docker info` to verify)")
     except FileNotFoundError:
         errors.append("Docker not installed")
 
